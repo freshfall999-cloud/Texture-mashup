@@ -13,6 +13,17 @@ repositories {
     mavenCentral()
 }
 
+// An automated in-game check: ./gradlew runClientGameTest (on Linux without a screen, run it under xvfb-run).
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'texture_mashup_gametest'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"

@@ -5,32 +5,23 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.stream.JsonReader;
 
-import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -53,83 +44,12 @@ public final class PackMerger {
 	public record Result(Path file, int files, int packs, List<String> warnings) {
 	}
 
-	/** One pack, either a zip file or a folder. */
-	private interface Source extends Closeable {
-		Set<String> names();
-
-		InputStream open(String name) throws IOException;
-	}
-
-	private static final class ZipSource implements Source {
-		private final ZipFile zip;
-		private final Map<String, ZipEntry> entries = new LinkedHashMap<>();
-
-		ZipSource(Path path) throws IOException {
-			zip = new ZipFile(path.toFile());
-			Enumeration<? extends ZipEntry> all = zip.entries();
-			while (all.hasMoreElements()) {
-				ZipEntry e = all.nextElement();
-				if (!e.isDirectory()) entries.putIfAbsent(e.getName().replace('\\', '/'), e);
-			}
-		}
-
-		@Override
-		public Set<String> names() {
-			return entries.keySet();
-		}
-
-		@Override
-		public InputStream open(String name) throws IOException {
-			return zip.getInputStream(entries.get(name));
-		}
-
-		@Override
-		public void close() throws IOException {
-			zip.close();
-		}
-	}
-
-	private static final class FolderSource implements Source {
-		private final Map<String, Path> files = new LinkedHashMap<>();
-
-		FolderSource(Path root) throws IOException {
-			try (Stream<Path> walk = Files.walk(root)) {
-				walk.filter(Files::isRegularFile).forEach(p -> files.put(root.relativize(p).toString().replace('\\', '/'), p));
-			}
-		}
-
-		@Override
-		public Set<String> names() {
-			return files.keySet();
-		}
-
-		@Override
-		public InputStream open(String name) throws IOException {
-			return Files.newInputStream(files.get(name));
-		}
-
-		@Override
-		public void close() {
-		}
-	}
-
 	private static boolean skip(String name) {
 		if (name.isEmpty() || name.startsWith("/") || name.equals("pack.mcmeta") || name.equals("pack.png")) return true;
 		for (String part : name.split("/")) {
 			if (part.equals("..")) return true;
 		}
 		return JUNK.matcher(name).find();
-	}
-
-	private static JsonElement readJson(Source source, String name) {
-		if (!source.names().contains(name)) return null;
-		try (InputStream in = source.open(name); Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-			JsonReader json = new JsonReader(reader);
-			json.setLenient(true);
-			return JsonParser.parseReader(json);
-		} catch (IOException | RuntimeException e) {
-			return null;
-		}
 	}
 
 	/**
@@ -142,11 +62,11 @@ public final class PackMerger {
 	 */
 	public static Result merge(List<Path> lowToHigh, Path outDir, String name, String description) throws IOException {
 		List<String> warnings = new ArrayList<>();
-		List<Source> highToLow = new ArrayList<>();
+		List<PackSource> highToLow = new ArrayList<>();
 		try {
 			for (Path path : lowToHigh) {
 				try {
-					highToLow.add(0, Files.isDirectory(path) ? new FolderSource(path) : new ZipSource(path));
+					highToLow.add(0, PackSource.open(path));
 				} catch (IOException | RuntimeException e) {
 					warnings.add(path.getFileName() + " could not be read and was left out");
 				}
@@ -154,18 +74,18 @@ public final class PackMerger {
 			if (highToLow.isEmpty()) throw new IOException("None of the packs could be read");
 
 			// Every file comes from the highest pack that has it.
-			Map<String, Source> winner = new TreeMap<>();
-			for (Source source : highToLow) {
+			Map<String, PackSource> winner = new TreeMap<>();
+			for (PackSource source : highToLow) {
 				for (String file : source.names()) {
 					if (!skip(file) && !file.endsWith(ANIMATION)) winner.putIfAbsent(file, source);
 				}
 			}
 			// Animation settings only make sense next to the texture they were
 			// written for, so they follow that texture's pack.
-			for (Source source : highToLow) {
+			for (PackSource source : highToLow) {
 				for (String file : source.names()) {
 					if (!file.endsWith(ANIMATION) || skip(file)) continue;
-					Source texture = winner.get(file.substring(0, file.length() - ".mcmeta".length()));
+					PackSource texture = winner.get(file.substring(0, file.length() - ".mcmeta".length()));
 					if (texture == null || texture == source) winner.putIfAbsent(file, source);
 				}
 			}
@@ -180,7 +100,7 @@ public final class PackMerger {
 				zip.closeEntry();
 				count++;
 
-				for (Source source : highToLow) {
+				for (PackSource source : highToLow) {
 					if (!source.names().contains("pack.png")) continue;
 					zip.putNextEntry(new ZipEntry("pack.png"));
 					try (InputStream in = source.open("pack.png")) {
@@ -191,7 +111,7 @@ public final class PackMerger {
 					break;
 				}
 
-				for (Map.Entry<String, Source> e : winner.entrySet()) {
+				for (Map.Entry<String, PackSource> e : winner.entrySet()) {
 					String file = e.getKey();
 					byte[] merged = null;
 					if (LANG.matcher(file).matches()) merged = mergeLanguage(highToLow, file);
@@ -214,7 +134,7 @@ public final class PackMerger {
 			Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
 			return new Result(target, count, highToLow.size(), Collections.unmodifiableList(warnings));
 		} finally {
-			for (Source source : highToLow) {
+			for (PackSource source : highToLow) {
 				try {
 					source.close();
 				} catch (IOException ignored) {
@@ -233,12 +153,12 @@ public final class PackMerger {
 	}
 
 	/** pack.mcmeta for the result: the top pack's settings with a new description. */
-	private static JsonObject packInfo(List<Source> highToLow, String description) {
+	private static JsonObject packInfo(List<PackSource> highToLow, String description) {
 		JsonObject meta = null;
 		JsonArray overlays = new JsonArray();
 		Set<String> seen = new HashSet<>();
-		for (Source source : highToLow) {
-			JsonElement json = readJson(source, "pack.mcmeta");
+		for (PackSource source : highToLow) {
+			JsonElement json = source.json("pack.mcmeta");
 			if (json == null || !json.isJsonObject()) continue;
 			JsonObject obj = json.getAsJsonObject();
 			if (meta == null && obj.has("pack") && obj.get("pack").isJsonObject()) meta = obj.deepCopy();
@@ -271,11 +191,11 @@ public final class PackMerger {
 	}
 
 	/** Language files add up: every pack's lines are kept, the higher pack wins a clash. */
-	private static byte[] mergeLanguage(List<Source> highToLow, String file) {
+	private static byte[] mergeLanguage(List<PackSource> highToLow, String file) {
 		JsonObject merged = new JsonObject();
 		int found = 0;
 		for (int i = highToLow.size() - 1; i >= 0; i--) {
-			JsonElement json = readJson(highToLow.get(i), file);
+			JsonElement json = highToLow.get(i).json(file);
 			if (json == null || !json.isJsonObject()) continue;
 			found++;
 			for (Map.Entry<String, JsonElement> e : json.getAsJsonObject().entrySet()) merged.add(e.getKey(), e.getValue());
@@ -284,12 +204,12 @@ public final class PackMerger {
 	}
 
 	/** Atlas files add up too: the lists of texture sources are joined. */
-	private static byte[] mergeAtlas(List<Source> highToLow, String file) {
+	private static byte[] mergeAtlas(List<PackSource> highToLow, String file) {
 		JsonObject top = null;
 		JsonArray sources = new JsonArray();
 		int found = 0;
 		for (int i = highToLow.size() - 1; i >= 0; i--) {
-			JsonElement json = readJson(highToLow.get(i), file);
+			JsonElement json = highToLow.get(i).json(file);
 			if (json == null || !json.isJsonObject()) continue;
 			found++;
 			top = json.getAsJsonObject();

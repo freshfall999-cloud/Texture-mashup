@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "texture_mashup_gametest",
+  "version": "1.0.0",
+  "name": "Texture Mashup Export game test",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "texturemashup.test.ExportGameTest"
+    ]
+  }
+}
