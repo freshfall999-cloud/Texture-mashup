@@ -128,6 +128,17 @@
     <div class="banner" id="sampleBanner" hidden>
       <p><strong>These are Minecraft's default textures (1.21.11).</strong> Have a look around, then add your own packs to start a mashup.</p>
       <button type="button" class="btn btn-small" id="bannerAdd">Add packs</button>
+      <button type="button" class="btn btn-quiet" id="lockAgain">Lock again</button>
+    </div>
+
+    <div class="banner" id="lockBanner" hidden>
+      <p><strong>Minecraft's default textures are locked.</strong> Enter the password to show them on this device, or just add your own packs.</p>
+      <form class="unlock" id="unlockForm">
+        <input type="password" id="unlockPass" placeholder="Password" aria-label="Password for the default textures" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="submit" class="btn btn-small" id="unlockBtn">Unlock</button>
+        <button type="button" class="btn btn-small" id="lockAdd">Add packs</button>
+      </form>
+      <p class="warn" id="unlockError" role="alert" hidden></p>
     </div>
 
     <p class="status" id="gridStatus" aria-live="polite"></p>
@@ -194,6 +205,7 @@
 <div class="drop-veil" id="dropVeil" hidden><p>Drop packs to add them</p></div>
 
 <script src="js/zip.js"></script>
+<script src="js/lock.js"></script>
 <script src="js/tga.js"></script>
 <script src="js/packs.js"></script>
 <script src="js/mashup.js"></script>

@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const zlib = require('node:zlib');
 
 require('../js/zip.js');
+require('../js/lock.js');
 require('../js/tga.js');
 require('../js/packs.js');
 require('../js/mashup.js');
@@ -212,9 +213,32 @@ test('TGA decoding', () => {
   assert.deepStrictEqual(Array.from(rle.data), [7, 8, 9, 255, 7, 8, 9, 255, 3, 2, 1, 255]);
 });
 
-test('the bundled default textures load and build', async () => {
-  const file = require('node:path').join(__dirname, '..', 'samples', 'minecraft-1.21.11-textures.zip');
-  const { packs } = await TM.packs.loadArchive(new Blob([require('node:fs').readFileSync(file)]), 'minecraft-1.21.11-textures.zip');
+test('password lock: round trip, wrong password, damaged file', async () => {
+  const data = text('secret textures '.repeat(100));
+  const locked = await TM.lock.encrypt(data, ' hunter2 ', 1000);
+  assert.ok(!Buffer.from(locked).includes(Buffer.from('secret textures')), 'content is not readable');
+  assert.deepStrictEqual(Buffer.from(await TM.lock.decrypt(locked, 'hunter2')), Buffer.from(data));
+  await assert.rejects(TM.lock.decrypt(locked, 'hunter3'), /wrong-password/);
+  const damaged = locked.slice();
+  damaged[damaged.length - 1] ^= 1;
+  await assert.rejects(TM.lock.decrypt(damaged, 'hunter2'), /wrong-password/);
+  await assert.rejects(TM.lock.decrypt(data, 'hunter2'), /bad-file/);
+});
+
+test('the published default textures are encrypted', () => {
+  const dir = require('node:path').join(__dirname, '..', 'samples');
+  const names = require('node:fs').readdirSync(dir);
+  assert.deepStrictEqual(names, ['default-textures.bin'], 'no unlocked pack in samples/');
+  const b = require('node:fs').readFileSync(require('node:path').join(dir, names[0]));
+  assert.strictEqual(b.subarray(0, 4).toString(), 'TMX1');
+  assert.ok(!b.includes(Buffer.from('assets/minecraft')), 'file names are not readable');
+});
+
+// Runs only when the password is supplied: TM_PASSWORD=... node --test tests/core.test.js
+test('the default textures unlock, load and build', { skip: !process.env.TM_PASSWORD }, async () => {
+  const file = require('node:path').join(__dirname, '..', 'samples', 'default-textures.bin');
+  const plain = await TM.lock.decrypt(new Uint8Array(require('node:fs').readFileSync(file)), process.env.TM_PASSWORD);
+  const { packs } = await TM.packs.loadArchive(new Blob([plain]), 'default-textures.zip');
   assert.strictEqual(packs.length, 1);
   assert.strictEqual(packs[0].edition, 'java');
   assert.ok(packs[0].textureCount > 3000);

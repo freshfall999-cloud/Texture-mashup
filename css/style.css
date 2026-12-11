@@ -111,7 +111,7 @@ h1 {
 .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .icon-btn svg { width: 14px; height: 14px; }
 
-input[type="text"], input[type="search"], select {
+input[type="text"], input[type="search"], input[type="password"], select {
   width: 100%; min-height: 40px; padding: 6px 10px;
   background: var(--panel); border: 1px solid var(--ink); border-radius: 0;
   font-size: 16px; /* 16px stops iOS from zooming on focus */
@@ -235,6 +235,9 @@ body[data-tab="build"] [data-panel]:not([data-panel="build"]) { display: none; }
   margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--ink); background: var(--panel);
 }
 .banner p { flex: 1; min-width: 220px; font-size: 14px; }
+.banner .warn { flex-basis: 100%; color: var(--danger); font-weight: 600; }
+.unlock { display: flex; gap: 8px; flex: 1; min-width: 240px; }
+.unlock input { flex: 1; min-width: 0; }
 
 .status { font-size: 13px; color: var(--muted); margin-bottom: 10px; min-height: 19px; font-variant-numeric: tabular-nums; }
 

@@ -8,8 +8,10 @@
   const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#7048e8'];
   const STORE = 'texture-mashup.v1';
   const PAGE = 120;
-  // Minecraft's own textures, shown until you add packs of your own.
-  const STARTER = { url: 'samples/minecraft-1.21.11-textures.zip', file: 'minecraft-1.21.11-textures.zip', name: 'Minecraft 1.21.11 (default)' };
+  // Minecraft's own textures. The file is encrypted; the password unlocks it
+  // on this device and they are then shown until you add packs of your own.
+  const STARTER = { url: 'samples/default-textures.bin', file: 'default-textures.zip', name: 'Minecraft 1.21.11 (default)' };
+  const KEY_STORE = 'texture-mashup.key';
   const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   const ICONS = {
@@ -336,7 +338,7 @@
     ui.shown = 0;
     const what = ui.kind === 'texture' ? ['texture', 'textures'] : ['file', 'files'];
     let status;
-    if (ui.loading) status = 'Loading Minecraft\u2019s default textures\u2026';
+    if (ui.loading) status = 'Unlocking Minecraft\u2019s default textures\u2026';
     else if (!mashup.activePacks().length) status = 'Add packs to see their textures here.';
     else if (!ui.list.length) status = 'Nothing matches. Try another search or category.';
     else status = plural(ui.list.length, what[0], what[1]) + ' shown. Tap one to choose its pack.';
@@ -446,6 +448,7 @@
       $('edBedrock').setAttribute('aria-pressed', String(mashup.edition === 'bedrock'));
     }
     $('sampleBanner').hidden = !mashup.packs.some((p) => p.sample);
+    $('lockBanner').hidden = ui.loading || mashup.packs.length > 0 || !TM.lock.available();
   }
 
   // ---------- build panel ----------
@@ -842,6 +845,9 @@
     const pick = () => input.click();
     $('addBtn').addEventListener('click', pick);
     $('bannerAdd').addEventListener('click', pick);
+    $('lockAdd').addEventListener('click', pick);
+    $('unlockForm').addEventListener('submit', unlock);
+    $('lockAgain').addEventListener('click', lockAgain);
     input.addEventListener('change', () => {
       addFiles(input.files).then(() => {
         input.value = '';
@@ -959,10 +965,35 @@
     }
   }
 
-  async function loadStarter() {
-    const res = await fetch(STARTER.url);
-    if (!res.ok) throw new Error('missing');
-    const out = await TM.packs.loadArchive(await res.blob(), STARTER.file);
+  function storedPassword() {
+    try {
+      return localStorage.getItem(KEY_STORE) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function rememberPassword(pw) {
+    try {
+      if (pw) localStorage.setItem(KEY_STORE, pw);
+      else localStorage.removeItem(KEY_STORE);
+    } catch (e) {
+      /* storage unavailable: ask again next time */
+    }
+  }
+
+  /** Downloads and unlocks the default textures. Throws 'wrong-password' or 'download'. */
+  async function loadStarter(password) {
+    let locked;
+    try {
+      const res = await fetch(STARTER.url);
+      if (!res.ok) throw new Error('missing');
+      locked = new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      throw new Error('download');
+    }
+    const plain = await TM.lock.decrypt(locked, password);
+    const out = await TM.packs.loadArchive(new Blob([plain]), STARTER.file);
     const pack = out.packs[0];
     pack.name = STARTER.name;
     pack.sample = true;
@@ -970,24 +1001,59 @@
     return pack;
   }
 
+  function showStarter(starter) {
+    if (mashup.packs.length) return;
+    keptOverrides = mashup.overrides;
+    mashup.overrides = new Map();
+    starter.color = nextColor();
+    mashup.addPack(starter);
+  }
+
+  async function unlock(ev) {
+    ev.preventDefault();
+    const pw = $('unlockPass').value.trim();
+    const err = $('unlockError');
+    if (!pw) return;
+    const btn = $('unlockBtn');
+    btn.disabled = true;
+    btn.textContent = 'Unlocking\u2026';
+    err.hidden = true;
+    try {
+      const starter = await loadStarter(pw);
+      rememberPassword(pw);
+      $('unlockPass').value = '';
+      showStarter(starter);
+      refreshAll();
+    } catch (e) {
+      err.textContent = e.message === 'wrong-password' ? 'That password is not right. Check it and try again.' : 'The textures could not be downloaded. Check your connection and try again.';
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Unlock';
+    }
+  }
+
+  function lockAgain() {
+    rememberPassword('');
+    mashup.packs.filter((p) => p.sample).forEach((p) => mashup.removePack(p.id));
+    refreshAll();
+  }
+
   async function start() {
     loadSaved();
     wire();
     setTab('textures');
-    ui.loading = true;
-    refreshAll();
-    let starter = null;
-    try {
-      starter = await loadStarter();
-    } catch (e) {
-      /* offline on a first visit, or opened as a local file: start empty */
-    }
-    ui.loading = false;
-    if (starter && !mashup.packs.length) {
-      keptOverrides = mashup.overrides;
-      mashup.overrides = new Map();
-      starter.color = nextColor();
-      mashup.addPack(starter);
+    const pw = TM.lock.available() ? storedPassword() : '';
+    if (pw) {
+      ui.loading = true;
+      refreshAll();
+      try {
+        showStarter(await loadStarter(pw));
+      } catch (e) {
+        // A changed password: ask again. Offline: keep it for next time.
+        if (e.message === 'wrong-password') rememberPassword('');
+      }
+      ui.loading = false;
     }
     refreshAll();
   }

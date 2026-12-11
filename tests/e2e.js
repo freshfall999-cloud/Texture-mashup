@@ -11,15 +11,19 @@ const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-for (const f of ['zip', 'tga', 'packs', 'mashup']) require(path.join(ROOT, 'js', f + '.js'));
+for (const f of ['zip', 'lock', 'tga', 'packs', 'mashup']) require(path.join(ROOT, 'js', f + '.js'));
 const TM = globalThis.TM;
 const SHOTS = process.env.SHOTS || '';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
+const PASSWORD = 'test-pass';
+const overrides = {}; // path -> bytes served instead of the file on disk
+
 function serve() {
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
+    if (overrides[p]) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); res.end(overrides[p]); return; }
     if (p.endsWith('/')) p += 'index.html';
     const file = path.join(ROOT, p);
     if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
@@ -35,14 +39,18 @@ function px(r, g, b, n) {
   return TM.zip.encodePNG(n, n, d);
 }
 
-async function writePack(file, files) {
+async function packBytes(files) {
   const w = new TM.zip.ZipWriter();
   for (const [name, data] of Object.entries(files)) {
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
     const comp = new Uint8Array(zlib.deflateRawSync(bytes));
     w.addRaw(name, { method: 8, crc: TM.zip.crc32(bytes), csize: comp.length, usize: bytes.length, time: 0, date: 33 }, comp);
   }
-  fs.writeFileSync(file, Buffer.from(await w.finish().arrayBuffer()));
+  return new Uint8Array(await w.finish().arrayBuffer());
+}
+
+async function writePack(file, files) {
+  fs.writeFileSync(file, Buffer.from(await packBytes(files)));
 }
 
 async function unzip(file) {
@@ -78,6 +86,12 @@ async function unzip(file) {
   });
   fs.writeFileSync(path.join(tmp, 'notes.zip'), 'this is not a zip');
 
+  // A stand-in for the locked default textures, with a password the test knows.
+  const starter = { 'pack.mcmeta': JSON.stringify({ pack: { pack_format: 69, description: 'Default' } }) };
+  for (const n of ['stone', 'dirt', 'sand', 'grass_block_side', 'oak_log', 'glass', 'bricks', 'clay', 'ice', 'snow']) starter[T + 'block/' + n + '.png'] = px(90, 90 + n.length * 12, 90, 16);
+  for (const n of ['apple', 'bow', 'egg', 'map']) starter[T + 'item/' + n + '.png'] = px(150, 60, n.length * 40, 16);
+  overrides['/samples/default-textures.bin'] = Buffer.from(await TM.lock.encrypt(await packBytes(starter), PASSWORD, 1000));
+
   const server = await serve();
   const url = 'http://127.0.0.1:' + server.address().port + '/';
   const browser = await chromium.launch();
@@ -89,13 +103,27 @@ async function unzip(file) {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(url);
-    await page.waitForSelector('.tile');
+    await page.waitForSelector('#lockBanner:not([hidden])');
     return page;
   }
+  const unlock = async (page, pw) => {
+    await page.fill('#unlockPass', pw);
+    await page.click('#unlockBtn');
+  };
   const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
 
   // ----- desktop -----
   let page = await open({ width: 1280, height: 800 });
+  assert.strictEqual(await page.locator('.tile').count(), 0, 'nothing is shown while locked');
+  assert.strictEqual(await page.locator('#packList .pack').count(), 0);
+  await shot(page, 'desktop-locked');
+  await unlock(page, 'wrong one');
+  await page.waitForSelector('#unlockError:not([hidden])');
+  assert.match(await page.textContent('#unlockError'), /not right/);
+  assert.strictEqual(await page.locator('.tile').count(), 0);
+  await unlock(page, PASSWORD);
+  await page.waitForSelector('.tile');
+  assert.ok(await page.locator('#lockBanner').isHidden());
   assert.deepStrictEqual(await page.locator('#packList .pack strong').allTextContents(), ['Minecraft 1.21.11 (default)']);
   assert.ok(await page.locator('#sampleBanner').isVisible());
   await page.waitForFunction(() => document.querySelectorAll('.tile img[src]').length >= 10);
@@ -203,6 +231,9 @@ async function unzip(file) {
 
   // ----- phone -----
   page = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+  await shot(page, 'phone-locked');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll');
+  await unlock(page, PASSWORD);
   await page.waitForFunction(() => document.querySelectorAll('.tile img[src]').length >= 10);
   assert.ok(await page.locator('.tabs').isVisible());
   assert.ok(await page.locator('#packsPanel').isHidden());
@@ -221,6 +252,16 @@ async function unzip(file) {
   await page.waitForSelector('#result:not([hidden])');
   await shot(page, 'phone-build');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll');
+
+  // the password is remembered on the device until "Lock again"
+  await page.reload();
+  await page.waitForSelector('.tile');
+  await page.locator('#lockAgain').tap();
+  await page.waitForSelector('#lockBanner:not([hidden])');
+  assert.strictEqual(await page.locator('.tile').count(), 0);
+  await page.reload();
+  await page.waitForSelector('#lockBanner:not([hidden])');
+  assert.strictEqual(await page.locator('.tile').count(), 0, 'stays locked after reload');
   await page.context().close();
 
   await browser.close();

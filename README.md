@@ -47,7 +47,9 @@ After the first visit the app also works offline.
 - Marketplace packs are encrypted and cannot be read.
 - Hand picks are remembered in the browser. Add the same pack files again after a reload and they come back.
 - Packs belong to their artists. Check each pack's license before sharing a mashup.
-- The default textures in `samples/` are Mojang's work and stay under Minecraft's own terms, not this project's.
+- The default textures are Mojang's work, so they are not published in the open. The file in `samples/` is encrypted
+  and the app asks for a password before showing them. The password is remembered on the device until you press
+  *Lock again*. Keep it to yourself: giving the password out is the same as publishing the textures.
 
 ## How it is built
 
@@ -59,7 +61,9 @@ Plain HTML, CSS and JavaScript with no build step and no dependencies.
 | `js/packs.js` | Finds packs inside an archive and sorts their files into categories. |
 | `js/mashup.js` | Pack order, hand picks and writing the new pack. |
 | `js/tga.js` | TGA decoder for Bedrock thumbnails. |
-| `samples/` | Minecraft's default 1.21.11 textures, shown until you add your own packs. |
+| `js/lock.js` | Password lock (AES-256-GCM) for the default textures. |
+| `samples/default-textures.bin` | Minecraft's default 1.21.11 textures, encrypted. They only show after you enter the password. |
+| `tools/lock-textures.js` | Makes that encrypted file from a template pack. Use it to change the password. |
 | `js/app.js` | The interface. |
 | `sw.js`, `manifest.webmanifest` | Offline support and installing. |
 
@@ -77,6 +81,16 @@ npx serve .
 node --test tests/core.test.js   # zip, pack detection, mashup rules
 node tests/e2e.js                # browser run-through (needs Playwright with Chromium)
 ```
+
+### Changing the password
+
+You need the original template zip (it is not in this repository):
+
+```
+TM_PASSWORD='new password' node tools/lock-textures.js path/to/1.21.11-template.zip
+```
+
+Commit the new `samples/default-textures.bin` and bump `CACHE` in `sw.js`. Never commit the unlocked zip.
 
 ### Publishing
 
