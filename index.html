@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Texture Mashup</title>
+<meta name="description" content="Mix textures from several Minecraft resource packs into one new pack. Works with Java and Bedrock packs, on Windows and iPhone/iPad, without uploading anything.">
+<meta name="theme-color" content="#ecece4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mashup">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-tab="textures">
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" shape-rendering="crispEdges">
+      <rect x="0" y="0" width="7" height="7" fill="#e8590c"/>
+      <rect x="9" y="0" width="7" height="7" fill="#1c7ed6"/>
+      <rect x="0" y="9" width="7" height="7" fill="#2f9e44"/>
+      <rect x="9" y="9" width="7" height="7" fill="#f08c00"/>
+      <rect x="5" y="5" width="6" height="6" fill="currentColor"/>
+    </svg>
+    <h1>Texture Mashup</h1>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="btn btn-small" id="installBtn" hidden>Install app</button>
+    <button type="button" class="btn btn-small" id="helpBtn">How it works</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="rail">
+    <section class="panel" id="packsPanel" data-panel="packs" aria-labelledby="packsTitle">
+      <div class="panel-head">
+        <h2 id="packsTitle">Packs</h2>
+        <span class="count" id="packCount"></span>
+      </div>
+      <button type="button" class="btn btn-primary btn-wide" id="addBtn">Add packs</button>
+      <input type="file" id="fileInput" class="visually-hidden" multiple tabindex="-1" aria-hidden="true">
+      <p class="hint">Choose .zip, .mcpack or .mcaddon files. They stay on this device; nothing is uploaded.</p>
+
+      <div class="edition" id="editionBox" hidden>
+        <p class="hint" id="editionHint"></p>
+        <div class="segmented" role="group" aria-label="Edition to mash">
+          <button type="button" id="edJava" data-edition="java">Java</button>
+          <button type="button" id="edBedrock" data-edition="bedrock">Bedrock</button>
+        </div>
+      </div>
+
+      <ol class="pack-list" id="packList"></ol>
+      <p class="hint" id="orderHint" hidden>The pack at the top wins wherever you have not picked a texture by hand. Use the arrows to reorder.</p>
+      <div id="idleBox" hidden>
+        <h3 class="sub" id="idleTitle"></h3>
+        <ul class="pack-list idle" id="idleList"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="buildPanel" data-panel="build" aria-labelledby="buildTitle">
+      <div class="panel-head">
+        <h2 id="buildTitle">Build</h2>
+        <span class="count" id="buildCount"></span>
+      </div>
+      <div class="field">
+        <label for="packName">Pack name</label>
+        <input type="text" id="packName" maxlength="60" autocomplete="off" value="My Mashup">
+      </div>
+      <div class="field">
+        <label for="packDesc">Description</label>
+        <input type="text" id="packDesc" maxlength="120" autocomplete="off" value="Mixed with Texture Mashup">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="iconFrom">Pack icon from</label>
+          <select id="iconFrom"></select>
+        </div>
+        <div class="field">
+          <label for="formatFrom">Game version from</label>
+          <select id="formatFrom"></select>
+        </div>
+      </div>
+
+      <div class="summary" id="summary" aria-live="off"></div>
+
+      <button type="button" class="btn btn-primary btn-wide" id="buildBtn">Build mashup pack</button>
+      <div class="progress" id="progress" hidden><div class="progress-bar" id="progressBar"></div></div>
+      <div class="result" id="result" hidden></div>
+      <button type="button" class="btn btn-quiet" id="resetBtn">Reset all hand picks</button>
+    </section>
+  </aside>
+
+  <section class="browser" id="browser" data-panel="textures" aria-label="Textures">
+    <div class="filters">
+      <div class="filter-row">
+        <input type="search" id="search" placeholder="Search textures" aria-label="Search textures" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="segmented" role="group" aria-label="What to show">
+          <button type="button" id="kindTextures" data-kind="texture">Textures</button>
+          <button type="button" id="kindFiles" data-kind="file">Other files</button>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Category"></div>
+    </div>
+
+    <div class="filter-row bulk">
+      <label class="inline" for="show">Show
+        <select id="show">
+          <option value="all">everything</option>
+          <option value="choice">in 2+ packs</option>
+          <option value="picked">hand-picked</option>
+          <option value="out">left out</option>
+        </select>
+      </label>
+      <label class="inline grow" for="bulkFrom">Take all shown from
+        <select id="bulkFrom"></select>
+      </label>
+      <button type="button" class="btn btn-small" id="bulkApply">Apply</button>
+    </div>
+
+    <div class="banner" id="sampleBanner" hidden>
+      <p><strong>These are two sample packs.</strong> Tap any texture to choose which pack it comes from, or add your own packs to start a real mashup.</p>
+      <button type="button" class="btn btn-small" id="bannerAdd">Add packs</button>
+    </div>
+
+    <p class="status" id="gridStatus" aria-live="polite"></p>
+    <div class="grid" id="grid"></div>
+    <div id="more" aria-hidden="true"></div>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <button type="button" data-go="packs"><span class="tab-label">Packs</span><span class="tab-meta" id="tabPacks"></span></button>
+  <button type="button" data-go="textures"><span class="tab-label">Textures</span><span class="tab-meta" id="tabTextures"></span></button>
+  <button type="button" data-go="build"><span class="tab-label">Build</span><span class="tab-meta" id="tabBuild"></span></button>
+</nav>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
+  <form method="dialog" class="sheet-inner" id="sheetForm">
+    <header class="sheet-head">
+      <div>
+        <h2 id="sheetTitle"></h2>
+        <p class="path" id="sheetPath"></p>
+      </div>
+      <button type="submit" class="btn btn-small" id="sheetClose" aria-label="Close">Done</button>
+    </header>
+    <div class="options" id="sheetOptions"></div>
+    <footer class="sheet-foot">
+      <button type="button" class="btn btn-small" id="sheetPrev">Previous</button>
+      <span class="count" id="sheetPos"></span>
+      <button type="button" class="btn btn-small" id="sheetNext">Next</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="sheet help" id="help" aria-labelledby="helpTitle">
+  <form method="dialog" class="sheet-inner">
+    <header class="sheet-head">
+      <h2 id="helpTitle">How it works</h2>
+      <button type="submit" class="btn btn-small">Close</button>
+    </header>
+    <div class="prose">
+      <ol>
+        <li><strong>Add packs.</strong> Pick two or more resource packs: Java <code>.zip</code> files, or Bedrock <code>.mcpack</code> / <code>.mcaddon</code> files.</li>
+        <li><strong>Choose textures.</strong> The top pack in the list supplies everything it has, and lower packs fill the gaps. Tap a texture to take it from a different pack, or use <em>Take all shown from</em> to move a whole category or search result at once.</li>
+        <li><strong>Build.</strong> Name the mashup and build it. You get one new pack file to save.</li>
+      </ol>
+      <h3>Putting the pack in the game</h3>
+      <p><strong>Windows, Java Edition:</strong> in Minecraft open Options, Resource Packs, Open Pack Folder, and move the <code>.zip</code> there.</p>
+      <p><strong>Windows, Bedrock Edition:</strong> double-click the <code>.mcpack</code> file.</p>
+      <p><strong>iPhone and iPad:</strong> tap Share after building and choose Minecraft, or save the <code>.mcpack</code> to Files and open it from there.</p>
+      <h3>Install as an app</h3>
+      <p><strong>Windows:</strong> in Edge or Chrome use the install icon in the address bar, or the Install app button here when it shows.</p>
+      <p><strong>iPhone and iPad:</strong> in Safari tap Share, then Add to Home Screen. After the first visit the app also works offline.</p>
+      <h3>Good to know</h3>
+      <ul>
+        <li>Java and Bedrock packs name their files differently, so one mashup uses one edition. This app does not convert between them.</li>
+        <li>Animated textures keep the animation settings of the pack they come from. Bedrock texture lists and Java language files are combined from all packs.</li>
+        <li>Marketplace packs are encrypted and cannot be read.</li>
+        <li>Packs belong to their artists. Check each pack's license before you share a mashup with others.</li>
+      </ul>
+    </div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="drop-veil" id="dropVeil" hidden><p>Drop packs to add them</p></div>
+
+<script src="js/zip.js"></script>
+<script src="js/tga.js"></script>
+<script src="js/packs.js"></script>
+<script src="js/mashup.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
