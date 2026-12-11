@@ -1,5 +1,5 @@
 /* Texture Mashup: offline support. Bump CACHE when files change. */
-const CACHE = 'texture-mashup-v1';
+const CACHE = 'texture-mashup-v2';
 const SHELL = [
   './',
   'index.html',
@@ -9,11 +9,11 @@ const SHELL = [
   'js/tga.js',
   'js/packs.js',
   'js/mashup.js',
-  'js/samples.js',
   'js/app.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/apple-touch-icon.png',
+  'samples/minecraft-1.21.11-textures.zip',
 ];
 
 self.addEventListener('install', (event) => {

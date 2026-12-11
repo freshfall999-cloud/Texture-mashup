@@ -47,6 +47,7 @@ After the first visit the app also works offline.
 - Marketplace packs are encrypted and cannot be read.
 - Hand picks are remembered in the browser. Add the same pack files again after a reload and they come back.
 - Packs belong to their artists. Check each pack's license before sharing a mashup.
+- The default textures in `samples/` are Mojang's work and stay under Minecraft's own terms, not this project's.
 
 ## How it is built
 
@@ -58,7 +59,7 @@ Plain HTML, CSS and JavaScript with no build step and no dependencies.
 | `js/packs.js` | Finds packs inside an archive and sorts their files into categories. |
 | `js/mashup.js` | Pack order, hand picks and writing the new pack. |
 | `js/tga.js` | TGA decoder for Bedrock thumbnails. |
-| `js/samples.js` | Two small sample packs drawn by code, shown until you add your own. |
+| `samples/` | Minecraft's default 1.21.11 textures, shown until you add your own packs. |
 | `js/app.js` | The interface. |
 | `sw.js`, `manifest.webmanifest` | Offline support and installing. |
 

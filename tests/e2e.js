@@ -11,7 +11,7 @@ const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-for (const f of ['zip', 'tga', 'packs', 'mashup', 'samples']) require(path.join(ROOT, 'js', f + '.js'));
+for (const f of ['zip', 'tga', 'packs', 'mashup']) require(path.join(ROOT, 'js', f + '.js'));
 const TM = globalThis.TM;
 const SHOTS = process.env.SHOTS || '';
 
@@ -96,16 +96,27 @@ async function unzip(file) {
 
   // ----- desktop -----
   let page = await open({ width: 1280, height: 800 });
-  assert.strictEqual(await page.locator('#packList .pack').count(), 2, 'two sample packs');
+  assert.deepStrictEqual(await page.locator('#packList .pack strong').allTextContents(), ['Minecraft 1.21.11 (default)']);
   assert.ok(await page.locator('#sampleBanner').isVisible());
   await page.waitForFunction(() => document.querySelectorAll('.tile img[src]').length >= 10);
-  assert.strictEqual(await page.locator('.tile.is-picked').count(), 3, 'sample picks');
+  assert.ok(await page.locator('.chip', { hasText: 'Blocks' }).count());
   await shot(page, 'desktop-samples');
+  // a try-out pick on the built-in textures must not follow you to your own packs
+  await page.fill('#search', 'block/stone.png');
+  await page.waitForFunction(() => document.querySelectorAll('.tile').length === 1);
+  await page.locator('.tile').click();
+  await page.locator('#sheet .opt', { hasText: 'Leave out' }).locator('input').check();
+  await page.locator('#sheetClose').click();
+  assert.strictEqual(await page.locator('.tile.is-out').count(), 1);
+  await page.fill('#search', '');
+  await page.waitForFunction(() => document.querySelectorAll('.tile').length > 1);
+  await page.waitForTimeout(400);
 
   // add real packs; samples go away
   await page.setInputFiles('#fileInput', [path.join(tmp, 'Alpha.zip'), path.join(tmp, 'Beta.zip'), path.join(tmp, 'notes.zip')]);
-  await page.waitForFunction(() => document.querySelectorAll('#packList .pack').length === 2 && !document.querySelector('#packList').textContent.includes('Sample'));
+  await page.waitForFunction(() => document.querySelectorAll('#packList .pack').length === 2 && !document.querySelector('#packList').textContent.includes('default'));
   assert.ok(await page.locator('#sampleBanner').isHidden());
+  assert.strictEqual(await page.locator('.tile.is-out').count(), 0, 'try-out pick was dropped');
   assert.ok(await page.locator('.toast.error').filter({ hasText: 'notes.zip' }).count(), 'bad file is reported');
   await page.locator('.toast.error button').first().click();
   assert.strictEqual(await page.locator('.tile').count(), 120, 'first page only');
@@ -162,7 +173,7 @@ async function unzip(file) {
   await page.reload();
   await page.waitForSelector('.tile');
   await page.setInputFiles('#fileInput', [path.join(tmp, 'Beta.zip'), path.join(tmp, 'Alpha.zip')]);
-  await page.waitForFunction(() => document.querySelectorAll('#packList .pack').length === 2 && !document.querySelector('#packList').textContent.includes('Sample'));
+  await page.waitForFunction(() => document.querySelectorAll('#packList .pack').length === 2 && !document.querySelector('#packList').textContent.includes('default'));
   assert.deepStrictEqual(await page.locator('#packList .pack strong').allTextContents(), ['Alpha', 'Beta'], 'saved order restored');
   assert.strictEqual(await page.inputValue('#packName'), 'E2E Mix');
   await page.selectOption('#show', 'picked');

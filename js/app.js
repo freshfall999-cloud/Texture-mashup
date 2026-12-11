@@ -8,6 +8,8 @@
   const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#7048e8'];
   const STORE = 'texture-mashup.v1';
   const PAGE = 120;
+  // Minecraft's own textures, shown until you add packs of your own.
+  const STARTER = { url: 'samples/minecraft-1.21.11-textures.zip', file: 'minecraft-1.21.11-textures.zip', name: 'Minecraft 1.21.11 (default)' };
   const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   const ICONS = {
@@ -17,7 +19,10 @@
   };
 
   const mashup = new TM.Mashup();
-  const ui = { kind: 'texture', cat: 'all', search: '', show: 'all', list: [], shown: 0, sheetItem: null, built: null };
+  const ui = { kind: 'texture', cat: 'all', search: '', show: 'all', list: [], shown: 0, sheetItem: null, built: null, loading: false };
+  // Picks made while only the built-in textures are shown are for trying
+  // things out. The picks saved for your own packs wait here meanwhile.
+  let keptOverrides = null;
   let saved = { o: [], order: [], name: null, desc: null };
   let packNo = new Map();
   const num = new Intl.NumberFormat();
@@ -99,7 +104,7 @@
       const real = mashup.packs.filter((p) => !p.sample).map((p) => p.id);
       if (real.length) saved.order = real;
       const data = {
-        o: Array.from(mashup.overrides).filter((x) => !x[1].startsWith('sample-')),
+        o: Array.from(keptOverrides || mashup.overrides),
         order: saved.order,
         name: $('packName').value,
         desc: $('packDesc').value,
@@ -331,7 +336,8 @@
     ui.shown = 0;
     const what = ui.kind === 'texture' ? ['texture', 'textures'] : ['file', 'files'];
     let status;
-    if (!mashup.activePacks().length) status = 'Add packs to see their textures here.';
+    if (ui.loading) status = 'Loading Minecraft\u2019s default textures\u2026';
+    else if (!mashup.activePacks().length) status = 'Add packs to see their textures here.';
     else if (!ui.list.length) status = 'Nothing matches. Try another search or category.';
     else status = plural(ui.list.length, what[0], what[1]) + ' shown. Tap one to choose its pack.';
     $('gridStatus').textContent = status;
@@ -454,14 +460,16 @@
   function renderBuild() {
     const active = mashup.activePacks();
     const withIcon = active.filter((p) => p.icon).map((p) => [p.id, p.name]);
-    fillSelect($('iconFrom'), withIcon.concat([[LEAVE_OUT, 'No icon']]));
+    // "No icon" only sticks when it was chosen by hand.
+    fillSelect($('iconFrom'), withIcon.concat([[LEAVE_OUT, 'No icon']]), ui.iconChoice || (withIcon.length ? withIcon[0][0] : LEAVE_OUT));
     fillSelect($('formatFrom'), active.map((p) => [p.id, p.name + (p.format ? ' (' + p.format + ')' : '')]));
     fillSelect(
       $('bulkFrom'),
       active.map((p, i) => [p.id, i + 1 + ' · ' + p.name]).concat([
         ['auto', 'Pack order (undo picks)'],
         [LEAVE_OUT, 'Nowhere (leave out)'],
-      ])
+      ]),
+      ui.bulkChoice || (active.length ? active[0].id : 'auto')
     );
     $('buildBtn').disabled = !active.length;
     renderSummary();
@@ -740,7 +748,6 @@
     const samples = mashup.packs.filter((p) => p.sample);
     if (samples.length) {
       samples.forEach((p) => mashup.removePack(p.id));
-      for (const [k, v] of Array.from(mashup.overrides)) if (v.startsWith('sample-')) mashup.overrides.delete(k);
       mashup.edition = null;
     }
     for (const p of added) {
@@ -755,6 +762,11 @@
   }
 
   function refreshAll() {
+    if (keptOverrides && !mashup.packs.some((p) => p.sample)) {
+      mashup.overrides = keptOverrides;
+      keptOverrides = null;
+      mashup.rebuild();
+    }
     packNo = new Map(mashup.activePacks().map((p, i) => [p.id, i + 1]));
     const sheet = $('sheet');
     if (sheet.open) sheet.close();
@@ -861,6 +873,9 @@
       renderGrid();
     });
     $('bulkApply').addEventListener('click', bulkApply);
+    $('bulkFrom').addEventListener('change', (e) => {
+      ui.bulkChoice = e.target.value;
+    });
 
     new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) appendPage();
@@ -873,7 +888,10 @@
         save();
       });
     }
-    $('iconFrom').addEventListener('change', invalidateBuild);
+    $('iconFrom').addEventListener('change', (e) => {
+      ui.iconChoice = e.target.value;
+      invalidateBuild();
+    });
     $('formatFrom').addEventListener('change', invalidateBuild);
     $('resetBtn').addEventListener('click', () => {
       const n = mashup.overrides.size;
@@ -941,25 +959,35 @@
     }
   }
 
+  async function loadStarter() {
+    const res = await fetch(STARTER.url);
+    if (!res.ok) throw new Error('missing');
+    const out = await TM.packs.loadArchive(await res.blob(), STARTER.file);
+    const pack = out.packs[0];
+    pack.name = STARTER.name;
+    pack.sample = true;
+    pack.icon = pack.files.get('assets/minecraft/textures/block/grass_block_side.png') || null;
+    return pack;
+  }
+
   async function start() {
     loadSaved();
     wire();
     setTab('textures');
+    ui.loading = true;
+    refreshAll();
+    let starter = null;
     try {
-      const firstVisit = !saved.o.length && !mashup.overrides.size;
-      const samples = await TM.samples.loadSamples();
-      samples.forEach((p) => {
-        p.color = nextColor();
-        mashup.addPack(p);
-      });
-      if (firstVisit) {
-        // Show what a mashup looks like: a few textures taken from the second pack.
-        for (const name of ['block/bricks', 'block/leaves', 'item/gem']) {
-          mashup.setChoice('assets/minecraft/textures/' + name + '.png', samples[1].id);
-        }
-      }
+      starter = await loadStarter();
     } catch (e) {
-      /* the samples are optional */
+      /* offline on a first visit, or opened as a local file: start empty */
+    }
+    ui.loading = false;
+    if (starter && !mashup.packs.length) {
+      keptOverrides = mashup.overrides;
+      mashup.overrides = new Map();
+      starter.color = nextColor();
+      mashup.addPack(starter);
     }
     refreshAll();
   }

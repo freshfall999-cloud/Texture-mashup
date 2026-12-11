@@ -7,7 +7,6 @@ require('../js/zip.js');
 require('../js/tga.js');
 require('../js/packs.js');
 require('../js/mashup.js');
-require('../js/samples.js');
 const TM = globalThis.TM;
 const { ZipWriter, readZip, readEntry, inflateSync, crc32, encodePNG } = TM.zip;
 
@@ -213,14 +212,19 @@ test('TGA decoding', () => {
   assert.deepStrictEqual(Array.from(rle.data), [7, 8, 9, 255, 7, 8, 9, 255, 3, 2, 1, 255]);
 });
 
-test('sample packs load and mash', async () => {
-  const packs = await TM.samples.loadSamples();
-  assert.strictEqual(packs.length, 2);
+test('the bundled default textures load and build', async () => {
+  const file = require('node:path').join(__dirname, '..', 'samples', 'minecraft-1.21.11-textures.zip');
+  const { packs } = await TM.packs.loadArchive(new Blob([require('node:fs').readFileSync(file)]), 'minecraft-1.21.11-textures.zip');
+  assert.strictEqual(packs.length, 1);
+  assert.strictEqual(packs[0].edition, 'java');
+  assert.ok(packs[0].textureCount > 3000);
   const m = new TM.Mashup();
-  packs.forEach((p) => m.addPack(p));
-  assert.ok(m.items.filter((i) => i.kind === 'texture').length >= 13);
-  const res = await m.build({ name: 'Samples' });
+  m.addPack(packs[0]);
+  assert.ok(m.items.every((i) => i.kind === 'texture'), 'animation files travel with their textures');
+  const res = await m.build({ name: 'Default' });
   const z = await unzip(res.blob);
-  assert.ok(z['assets/minecraft/textures/block/moss.png']);
-  assert.ok(z['assets/minecraft/textures/block/glow.png.mcmeta']);
+  assert.ok(z['assets/minecraft/textures/block/stone.png']);
+  assert.ok(z['assets/minecraft/textures/block/water_still.png.mcmeta']);
+  assert.strictEqual(JSON.parse(str(z['pack.mcmeta'])).pack.pack_format, 69);
+  assert.strictEqual(res.count, packs[0].files.size);
 });
