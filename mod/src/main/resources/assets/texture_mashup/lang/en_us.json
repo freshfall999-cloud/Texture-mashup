@@ -1,0 +1,11 @@
+{
+  "texture_mashup.export": "Export mashup",
+  "texture_mashup.export.tooltip": "Saves the packs you turned on (the right-hand list, in that order) as one new resource pack in your resourcepacks folder.",
+  "texture_mashup.none.title": "Nothing to export",
+  "texture_mashup.none.text": "Turn on at least one pack from your resourcepacks folder first.",
+  "texture_mashup.working.title": "Exporting mashup",
+  "texture_mashup.working.text": "Merging %s packs...",
+  "texture_mashup.done.title": "Mashup saved",
+  "texture_mashup.done.text": "%s (%s files from %s packs). Find it under Options > Resource Packs.",
+  "texture_mashup.failed.title": "Mashup export failed"
+}

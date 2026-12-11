@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "texture_mashup",
+  "version": "${version}",
+  "name": "Texture Mashup Export",
+  "description": "Adds an Export mashup button to the Resource Packs screen. It saves the packs you have turned on, in their order, as one new resource pack.",
+  "icon": "assets/texture_mashup/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "texturemashup.TextureMashupClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
