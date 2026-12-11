@@ -6,7 +6,7 @@ version = project.mod_version
 group = 'texturemashup'
 
 base {
-    archivesName = 'texture-mashup-export'
+    archivesName = 'texture-mashup'
 }
 
 repositories {

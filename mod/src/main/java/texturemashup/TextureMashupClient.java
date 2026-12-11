@@ -233,7 +233,9 @@ public class TextureMashupClient implements ClientModInitializer {
 				Throwable cause = error;
 				while (cause.getCause() != null && (cause instanceof RuntimeException)) cause = cause.getCause();
 				LOGGER.error("Texture Mashup could not finish", cause);
-				toast(client, Text.translatable("texture_mashup.failed.title"), Text.literal(String.valueOf(cause.getMessage())));
+				SystemToast.hide(client.getToastManager(), SystemToast.Type.PERIODIC_NOTIFICATION);
+				client.getToastManager().add(SystemToast.create(client, SystemToast.Type.PACK_LOAD_FAILURE,
+						Text.translatable("texture_mashup.failed.title"), Text.literal(String.valueOf(cause.getMessage()))));
 				return null;
 			}
 			if (done[0] != null) activate(client, Files.exists(live));
@@ -272,6 +274,8 @@ public class TextureMashupClient implements ClientModInitializer {
 	}
 
 	private static void toast(MinecraftClient client, Text title, Text text) {
+		// The newest message replaces the one before it, instead of piling up.
+		SystemToast.hide(client.getToastManager(), SystemToast.Type.PERIODIC_NOTIFICATION);
 		client.getToastManager().add(SystemToast.create(client, SystemToast.Type.PERIODIC_NOTIFICATION, title, text));
 	}
 }

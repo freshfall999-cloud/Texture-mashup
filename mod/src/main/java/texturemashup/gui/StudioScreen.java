@@ -87,6 +87,8 @@ public class StudioScreen extends Screen {
 	private final Map<String, String> picks = new LinkedHashMap<>();
 	private final Map<String, Float> glow = new HashMap<>();
 	private final List<Hit> hits = new ArrayList<>();
+	private final Map<String, List<PackEntry>> offers = new HashMap<>();
+	private final Map<String, String> words = new HashMap<>();
 	private final Scroll sideScroll = new Scroll();
 	private final Scroll mainScroll = new Scroll();
 
@@ -153,14 +155,21 @@ public class StudioScreen extends Screen {
 		return null;
 	}
 
+	/** The packs that have something for a style; worked out once per style, not per frame. */
 	private List<PackEntry> offering(String category) {
-		List<PackEntry> list = new ArrayList<>();
-		if (packs != null) {
+		if (packs == null) return List.of();
+		return offers.computeIfAbsent(category, id -> {
+			List<PackEntry> list = new ArrayList<>();
 			for (PackEntry p : packs) {
-				if (p.scan().styles().containsKey(category)) list.add(p);
+				if (p.scan().styles().containsKey(id)) list.add(p);
 			}
-		}
-		return list;
+			return list;
+		});
+	}
+
+	/** A fixed interface text, looked up once. */
+	private String word(String key) {
+		return words.computeIfAbsent(key, k -> Text.translatable(k).getString());
 	}
 
 	private void show(String id) {
@@ -405,7 +414,7 @@ public class StudioScreen extends Screen {
 		int cw = pw - SIDE_W - 1;
 		int top = py + HEAD + 1;
 		int bottom = py + ph - FOOT;
-		if (packs == null) message(cx, cw, top, bottom, Text.translatable("texture_mashup.reading").getString() + ".".repeat((int) (now / 350 % 4)), null);
+		if (packs == null) message(cx, cw, top, bottom, word("texture_mashup.reading") + ".".repeat((int) (now / 350 % 4)), null);
 		else if (packs.isEmpty()) noPacks(cx, cw, top, bottom);
 		else if (page.equals(PRESETS)) presets(cx, cw, top, bottom);
 		else cards(cx, cw, top, bottom);
@@ -422,7 +431,7 @@ public class StudioScreen extends Screen {
 	private void header() {
 		String name = title.getString();
 		text(name, px + 10, py + 8, ACCENT);
-		text(Text.translatable("texture_mashup.subtitle").getString(), px + 16 + textRenderer.getWidth(name), py + 8, MUTED);
+		text(word("texture_mashup.subtitle"), px + 16 + textRenderer.getWidth(name), py + 8, MUTED);
 		if (packs != null) {
 			String count = Text.translatable("texture_mashup.packs", packs.size()).getString();
 			text(count, px + pw - 10 - textRenderer.getWidth(count), py + 8, FAINT);
@@ -488,7 +497,7 @@ public class StudioScreen extends Screen {
 		float lit = Math.max(glow("page:" + PRESETS, hover), on);
 		box(px + 4, y, SIDE_W - 8, ROW, mix(0x00FFFFFF, 0x18FFFFFF, on));
 		fill(px + 4, y + 3, 2, ROW - 6, mix(0x00FFC857, ACCENT, on));
-		text(Text.translatable("texture_mashup.presets").getString(), px + 12, y + 4, mix(MUTED, TEXT, lit));
+		text(word("texture_mashup.presets"), px + 12, y + 4, mix(MUTED, TEXT, lit));
 		String n = String.valueOf(TextureMashupClient.config().presets.size());
 		text(n, px + SIDE_W - 9 - textRenderer.getWidth(n), y + 4, FAINT);
 	}
@@ -497,19 +506,19 @@ public class StudioScreen extends Screen {
 		int y = py + ph - FOOT + 6;
 		int x = px + pw - 8;
 		x -= 52;
-		button("button:done", Text.translatable("gui.done").getString(), x, y, 52, true, true, () -> finish(false));
-		String export = Text.translatable("texture_mashup.save_pack").getString();
+		button("button:done", word("gui.done"), x, y, 52, true, true, () -> finish(false));
+		String export = word("texture_mashup.save_pack");
 		int w = textRenderer.getWidth(export) + 16;
 		x -= w + 5;
 		button("button:export", export, x, y, w, false, true, () -> finish(true));
-		String reset = Text.translatable("texture_mashup.reset").getString();
+		String reset = word("texture_mashup.reset");
 		w = textRenderer.getWidth(reset) + 16;
 		x -= w + 5;
 		button("button:reset", reset, x, y, w, false, !picks.isEmpty(), picks::clear);
 
 		boolean dirty = !picks.equals(TextureMashupClient.config().picks);
 		String status = Text.translatable(picks.isEmpty() ? "texture_mashup.status.none" : picks.size() == 1 ? "texture_mashup.status.one" : "texture_mashup.status.many", picks.size()).getString();
-		if (dirty) status += Text.translatable("texture_mashup.status.dirty").getString();
+		if (dirty) status += word("texture_mashup.status.dirty");
 		text(fit(status, x - px - 18), px + 10, y + 5, dirty ? TEXT : MUTED);
 	}
 
@@ -530,9 +539,9 @@ public class StudioScreen extends Screen {
 	}
 
 	private void noPacks(int cx, int cw, int top, int bottom) {
-		message(cx, cw, top, bottom - 24, Text.translatable(failed ? "texture_mashup.failed.title" : "texture_mashup.empty").getString(),
-				Text.translatable("texture_mashup.empty.hint").getString());
-		String label = Text.translatable("texture_mashup.open_folder").getString();
+		message(cx, cw, top, bottom - 24, word(failed ? "texture_mashup.failed.title" : "texture_mashup.empty"),
+				word("texture_mashup.empty.hint"));
+		String label = word("texture_mashup.open_folder");
 		int w = textRenderer.getWidth(label) + 16;
 		button("button:folder", label, cx + (cw - w) / 2, (top + bottom) / 2 + 6, w, false, true,
 				() -> Util.getOperatingSystem().open(TextureMashupClient.packDir(client)));
@@ -548,7 +557,7 @@ public class StudioScreen extends Screen {
 		String sub;
 		int subColor = MUTED;
 		if (chosen == null) {
-			sub = Text.translatable(offers.isEmpty() ? "texture_mashup.style.nobody" : "texture_mashup.style.unchanged").getString();
+			sub = word(offers.isEmpty() ? "texture_mashup.style.nobody" : "texture_mashup.style.unchanged");
 		} else if (from == null) {
 			sub = Text.translatable("texture_mashup.style.missing", chosen).getString();
 			subColor = DANGER;
@@ -579,8 +588,8 @@ public class StudioScreen extends Screen {
 			int y = gridTop + 2 + i / columns * (cardH + gap) - Math.round(scroll);
 			if (y + cardH < gridTop || y > bottom) continue;
 			if (i == 0) {
-				card("card:" + page + ":", x, y, cardW, cardH, Text.translatable("texture_mashup.card.none").getString(),
-						Text.translatable("texture_mashup.card.none.sub").getString(), null, category.previews(), chosen == null, () -> pick(page, null));
+				card("card:" + page + ":", x, y, cardW, cardH, word("texture_mashup.card.none"),
+						word("texture_mashup.card.none.sub"), null, category.previews(), chosen == null, () -> pick(page, null));
 			} else {
 				PackEntry p = offers.get(i - 1);
 				PackScan.Style style = p.scan().styles().get(page);
@@ -641,13 +650,13 @@ public class StudioScreen extends Screen {
 
 	private void presets(int cx, int cw, int top, int bottom) {
 		Map<String, Map<String, String>> presets = TextureMashupClient.config().presets;
-		text(Text.translatable("texture_mashup.presets").getString(), cx + 10, top + 8, TEXT);
-		text(fit(Text.translatable("texture_mashup.presets.hint").getString(), cw - 20), cx + 10, top + 20, MUTED);
+		text(word("texture_mashup.presets"), cx + 10, top + 8, TEXT);
+		text(fit(word("texture_mashup.presets.hint"), cw - 20), cx + 10, top + 20, MUTED);
 
 		int y = top + 38;
 		nameField.setX(cx + 10);
 		nameField.setY(y);
-		String save = Text.translatable("texture_mashup.preset.save").getString();
+		String save = word("texture_mashup.preset.save");
 		button("preset:save", save, cx + 146, y, textRenderer.getWidth(save) + 16, true, !picks.isEmpty(), this::savePreset);
 
 		int listTop = y + 26;
@@ -656,7 +665,7 @@ public class StudioScreen extends Screen {
 		clipTop = listTop;
 		clipBottom = bottom;
 		ctx.enableScissor(cx, listTop, cx + cw, bottom);
-		if (presets.isEmpty()) text(Text.translatable("texture_mashup.presets.none").getString(), cx + 10, listTop + 6, FAINT);
+		if (presets.isEmpty()) text(word("texture_mashup.presets.none"), cx + 10, listTop + 6, FAINT);
 		int i = 0;
 		for (Map.Entry<String, Map<String, String>> e : presets.entrySet()) {
 			int ry = listTop + 2 + i++ * rowH - Math.round(mainScroll.value);
@@ -666,8 +675,8 @@ public class StudioScreen extends Screen {
 			box(cx + 10, ry, cw - 20, rowH - 3, current ? 0xFF2B2618 : CARD);
 			if (current) outline(cx + 10, ry, cw - 20, rowH - 3, ACCENT);
 			String size = Text.translatable(e.getValue().size() == 1 ? "texture_mashup.status.one" : "texture_mashup.status.many", e.getValue().size()).getString();
-			String delete = Text.translatable("texture_mashup.preset.delete").getString();
-			String use = Text.translatable("texture_mashup.preset.use").getString();
+			String delete = word("texture_mashup.preset.delete");
+			String use = word("texture_mashup.preset.use");
 			int dw = textRenderer.getWidth(delete) + 12;
 			int uw = textRenderer.getWidth(use) + 12;
 			int bx = cx + cw - 14 - dw;

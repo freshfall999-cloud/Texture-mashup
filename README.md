@@ -96,3 +96,10 @@ Commit the new `samples/default-textures.bin` and bump `CACHE` in `sw.js`. Never
 
 The site is the repository itself, served by GitHub Pages from the branch root. When you change files, also
 bump `CACHE` in `sw.js` so installed copies pick up the new version.
+
+## In-game mod
+
+[`mod/`](mod/) holds **Texture Mashup for Fabric** (Minecraft 1.21.11), the in-game companion to this site.
+It adds a Styles screen where you choose which of your own packs to use for swords, armor, sky and so on,
+keeps presets, and saves the result as one resource pack. A built jar is in
+[`mod/release/`](mod/release/); see [`mod/README.md`](mod/README.md).

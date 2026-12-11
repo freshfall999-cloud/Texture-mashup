@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "texture_mashup",
   "version": "${version}",
-  "name": "Texture Mashup Export",
-  "description": "Adds an Export mashup button to the Resource Packs screen. It saves the packs you have turned on, in their order, as one new resource pack.",
+  "name": "Texture Mashup",
+  "description": "Pick, style by style, which of your own resource packs the game uses (swords from one, sky from another), save sets of picks as presets, and export the result as one resource pack.",
   "icon": "assets/texture_mashup/icon.png",
   "environment": "client",
   "entrypoints": {

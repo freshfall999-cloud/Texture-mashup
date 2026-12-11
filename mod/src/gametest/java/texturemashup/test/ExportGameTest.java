@@ -57,6 +57,15 @@ public class ExportGameTest implements FabricClientGameTest {
 		writePack(dir.resolve("Moss.zip"), new Color(0x6F, 0xB5, 0x4A), 6, OTHERS.length);
 		writePack(dir.resolve("Sunset Sky Overlay.zip"), new Color(0xF2, 0x8C, 0x38), 0, OTHERS.length);
 		writePack(dir.resolve("Violet Swords.zip"), new Color(0x9A, 0x5C, 0xE6), 3, 0);
+		// Optional: a real pack of your own to look at in the screenshots.
+		String extra = System.getenv("TM_EXTRA_PACK");
+		if (extra != null && !extra.isEmpty()) {
+			try {
+				Files.copy(Path.of(extra), dir.resolve("Extra " + Path.of(extra).getFileName()));
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}
 
 		context.runOnClient(client -> {
 			client.getResourcePackManager().scanPacks();
